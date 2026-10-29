@@ -18,6 +18,7 @@ void background_init(struct background* background) {
   background->padding_left = 0;
   background->padding_right = 0;
   background->corner_radius = 0;
+  background->corners = CORNERS_ALL;
   background->x_offset = 0;
   background->y_offset = 0;
 
@@ -86,6 +87,12 @@ static bool background_set_corner_radius(struct background* background, uint32_t
   return true;
 }
 
+static bool background_set_corners(struct background* background, uint32_t corners) {
+  if (background->corners == corners) return false;
+  background->corners = corners;
+  return true;
+}
+
 static bool background_set_xoffset(struct background* background, int offset) {
   if (background->x_offset == offset) return false;
   background->x_offset = offset;
@@ -115,6 +122,7 @@ bool background_clip_needs_update(struct background* background, struct bar* bar
   struct background* clip = background_get_clip(background, bar->adid);
   if (!CGRectEqualToRect(background->bounds, clip->bounds)) return true;
   if (background->corner_radius != clip->corner_radius) return true;
+  if (background->corners != clip->corners) return true;
   if (background->x_offset != clip->x_offset) return true;
   if (background->y_offset != clip->y_offset) return true;
   return false;
@@ -165,7 +173,8 @@ void background_clip_bar(struct background* background, int offset, struct bar* 
   clip_rect(bar->window.surface->context,
             background_bounds,
             background->clip,
-            background->corner_radius);
+            background->corner_radius,
+            background->corners);
 }
 
 void background_calculate_bounds(struct background* background, uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
@@ -178,7 +187,7 @@ void background_calculate_bounds(struct background* background, uint32_t x, uint
     image_calculate_bounds(&background->image, x, y);
 }
 
-static void draw_rect(CGContextRef context, CGRect region, struct color* fill_color, uint32_t corner_radius, uint32_t line_width, struct color* stroke_color) {
+static void draw_rect(CGContextRef context, CGRect region, struct color* fill_color, uint32_t corner_radius, uint32_t corners, uint32_t line_width, struct color* stroke_color) {
   CGContextSetLineWidth(context, line_width);
   if (stroke_color) CGContextSetRGBStrokeColor(context, stroke_color->r, stroke_color->g, stroke_color->b, stroke_color->a);
   CGContextSetRGBFillColor(context, fill_color->r, fill_color->g, fill_color->b, fill_color->a);
@@ -187,7 +196,7 @@ static void draw_rect(CGContextRef context, CGRect region, struct color* fill_co
   CGRect inset_region = CGRectInset(region, (float)(line_width) / 2.f, (float)(line_width) / 2.f);
   if (corner_radius > inset_region.size.height / 2.f || corner_radius > inset_region.size.width / 2.f)
     corner_radius = inset_region.size.height > inset_region.size.width ? inset_region.size.width / 2.f : inset_region.size.height / 2.f; 
-  CGPathAddRoundedRect(path, NULL, inset_region, corner_radius, corner_radius);
+  path_add_rounded_rect(path, inset_region, corner_radius, corners);
   CGContextAddPath(context, path);
   CGContextDrawPath(context, kCGPathFillStroke);
   CFRelease(path);
@@ -213,6 +222,7 @@ void background_draw(struct background* background, CGContextRef context) {
               bounds,
               &background->shadow.color,
               background->corner_radius,
+              background->corners,
               background->border_width,
               &background->shadow.color);
   }
@@ -221,6 +231,7 @@ void background_draw(struct background* background, CGContextRef context) {
             background_bounds,
             &background->color,
             background->corner_radius,
+            background->corners,
             background->border_width,
             &background->border_color);
 
@@ -252,6 +263,7 @@ void background_serialize(struct background* background, char* indent, FILE* rsp
                "%s\"border_width\": %u,\n"
                "%s\"height\": %u,\n"
                "%s\"corner_radius\": %u,\n"
+               "%s\"corners\": \"%s\",\n"
                "%s\"padding_left\": %d,\n"
                "%s\"padding_right\": %d,\n"
                "%s\"x_offset\": %d,\n"
@@ -263,6 +275,10 @@ void background_serialize(struct background* background, char* indent, FILE* rsp
                indent, background->border_width,
                indent, background->overrides_height ? (int)background->bounds.size.height : 0,
                indent, background->corner_radius,
+               indent, background->corners == CORNERS_ALL ? "all"
+                       : background->corners == CORNERS_TOP ? "top"
+                       : background->corners == CORNERS_BOTTOM ? "bottom"
+                       : "none",
                indent, background->padding_left,
                indent, background->padding_right,
                indent, background->x_offset,
@@ -308,6 +324,19 @@ bool background_parse_sub_domain(struct background* background, FILE* rsp, struc
             background,
             background->corner_radius,
             token_to_int(token)          );
+  }
+  else if (token_equals(property, PROPERTY_CORNERS)) {
+    struct token token = get_token(&message);
+    if (token_equals(token, "all"))
+      needs_refresh = background_set_corners(background, CORNERS_ALL);
+    else if (token_equals(token, "top"))
+      needs_refresh = background_set_corners(background, CORNERS_TOP);
+    else if (token_equals(token, "bottom"))
+      needs_refresh = background_set_corners(background, CORNERS_BOTTOM);
+    else if (token_equals(token, "none"))
+      needs_refresh = background_set_corners(background, 0);
+    else
+      respond(rsp, "[!] Background: Invalid corners '%s' (all, top, bottom, none)\n", token.text);
   }
   else if (token_equals(property, PROPERTY_BORDER_WIDTH)) {
     struct token token = get_token(&message);

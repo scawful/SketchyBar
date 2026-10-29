@@ -12,6 +12,7 @@ struct background {
   int y_offset;
   uint32_t border_width;
   uint32_t corner_radius;
+  uint32_t corners;
 
   CGRect bounds;
   struct image image;

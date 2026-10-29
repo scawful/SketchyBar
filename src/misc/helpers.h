@@ -314,11 +314,34 @@ static inline uint32_t get_set_bit_position(uint32_t mask) {
   return pos;
 }
 
-static inline void clip_rect(CGContextRef context, CGRect region, float clip, uint32_t corner_radius) {
+#define CORNERS_TOP    (1 << 0)
+#define CORNERS_BOTTOM (1 << 1)
+#define CORNERS_ALL    (CORNERS_TOP | CORNERS_BOTTOM)
+
+// Rounds only the `corners` asked for. Window contexts are y-up, so the
+// bottom corners sit at minY.
+static inline void path_add_rounded_rect(CGMutablePathRef path, CGRect rect, float radius, uint32_t corners) {
+  if (corners == CORNERS_ALL) {
+    CGPathAddRoundedRect(path, NULL, rect, radius, radius);
+    return;
+  }
+  float top = corners & CORNERS_TOP ? radius : 0.f;
+  float bottom = corners & CORNERS_BOTTOM ? radius : 0.f;
+  CGFloat min_x = CGRectGetMinX(rect), max_x = CGRectGetMaxX(rect);
+  CGFloat min_y = CGRectGetMinY(rect), max_y = CGRectGetMaxY(rect);
+  CGPathMoveToPoint(path, NULL, min_x + bottom, min_y);
+  CGPathAddArcToPoint(path, NULL, max_x, min_y, max_x, max_y, bottom);
+  CGPathAddArcToPoint(path, NULL, max_x, max_y, min_x, max_y, top);
+  CGPathAddArcToPoint(path, NULL, min_x, max_y, min_x, min_y, top);
+  CGPathAddArcToPoint(path, NULL, min_x, min_y, max_x, min_y, bottom);
+  CGPathCloseSubpath(path);
+}
+
+static inline void clip_rect(CGContextRef context, CGRect region, float clip, uint32_t corner_radius, uint32_t corners) {
   CGMutablePathRef path = CGPathCreateMutable();
   if (corner_radius > region.size.height / 2.f || corner_radius > region.size.width / 2.f)
     corner_radius = region.size.height > region.size.width ? region.size.width / 2.f : region.size.height / 2.f;
-  CGPathAddRoundedRect(path, NULL, region, corner_radius, corner_radius);
+  path_add_rounded_rect(path, region, corner_radius, corners);
   CGContextSetBlendMode(context, kCGBlendModeDestinationOut);
   CGContextSetRGBFillColor(context, 0.f, 0.f, 0.f, clip);
   CGContextAddPath(context, path);
