@@ -9,6 +9,7 @@ struct bar;
 struct popup {
   bool drawing;
   bool horizontal;
+  bool stretch;
   bool overrides_cell_size;
   bool mouse_over;
   bool needs_ordering;

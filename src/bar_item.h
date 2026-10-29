@@ -41,6 +41,8 @@ struct bar_item {
   bool scroll_texts;
   char align;
   uint32_t custom_width;
+  // Set by a stretched popup: the row is at least this wide.
+  uint32_t stretch_width;
   uint32_t blur_radius;
 
   // These are 32bit masks where the ith bit represents the ith screen/display/bar association
@@ -110,6 +112,7 @@ bool bar_item_update(struct bar_item* bar_item, char* sender, bool forced, struc
 void bar_item_on_click(struct bar_item* bar_item, uint32_t type, uint32_t mouse_button_code, uint32_t modifier, CGPoint point, uint32_t adid);
 void bar_item_on_scroll(struct bar_item* bar_item, int scroll_delta, uint32_t modifier);
 void bar_item_on_drag(struct bar_item* bar_item, CGPoint point);
+bool bar_item_tracks_mouse(struct bar_item* bar_item);
 void bar_item_mouse_entered(struct bar_item* bar_item);
 void bar_item_mouse_exited(struct bar_item* bar_item);
 void bar_item_cancel_drag(struct bar_item* bar_item);

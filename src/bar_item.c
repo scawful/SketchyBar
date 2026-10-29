@@ -41,6 +41,7 @@ void bar_item_init(struct bar_item* bar_item, struct bar_item* default_item) {
 
   bar_item->has_const_width = false;
   bar_item->custom_width = 0;
+  bar_item->stretch_width = 0;
 
   bar_item->y_offset = 0;
   
@@ -308,7 +309,14 @@ void bar_item_on_scroll(struct bar_item* bar_item, int scroll_delta, uint32_t mo
   env_vars_destroy(&env_vars);
 }
 
+bool bar_item_tracks_mouse(struct bar_item* bar_item) {
+  return bar_item->update_mask & (UPDATE_MOUSE_ENTERED | UPDATE_MOUSE_EXITED)
+         || background_has_hover(&bar_item->background);
+}
+
 void bar_item_mouse_entered(struct bar_item* bar_item) {
+  if (background_set_hovered(&bar_item->background, true))
+    bar_item_needs_update(bar_item);
   if (bar_item->update_mask & UPDATE_MOUSE_ENTERED && !bar_item->mouse_over) {
     bar_item_update(bar_item, COMMAND_SUBSCRIBE_MOUSE_ENTERED, true, NULL);
   }
@@ -316,6 +324,8 @@ void bar_item_mouse_entered(struct bar_item* bar_item) {
 }
 
 void bar_item_mouse_exited(struct bar_item* bar_item) {
+  if (background_set_hovered(&bar_item->background, false))
+    bar_item_needs_update(bar_item);
   if (bar_item->update_mask & UPDATE_MOUSE_EXITED) {
     bar_item_update(bar_item, COMMAND_SUBSCRIBE_MOUSE_EXITED, true, NULL); 
   }
@@ -523,13 +533,14 @@ uint32_t bar_item_get_length(struct bar_item* bar_item, bool ignore_override) {
     if (image_size.width > content_length) content_length = image_size.width;
   }
 
+  uint32_t length = content_length;
   if (bar_item->has_const_width && (!ignore_override
                                     || bar_item->custom_width
                                        > content_length      )) {
-    return bar_item->custom_width;
+    length = bar_item->custom_width;
   }
 
-  return content_length;
+  return max(length, bar_item->stretch_width);
 }
 
 uint32_t bar_item_get_height(struct bar_item* bar_item) {
@@ -694,7 +705,8 @@ uint32_t bar_item_calculate_bounds(struct bar_item* bar_item, uint32_t bar_heigh
                            height                         );
   }
 
-  if (bar_item->background.enabled) {
+  if (bar_item->background.enabled
+      || background_has_hover(&bar_item->background)) {
     uint32_t height = bar_item->background.overrides_height
                       ? bar_item->background.bounds.size.height
                       : (bar_height
@@ -993,7 +1005,9 @@ void bar_item_serialize(struct bar_item* bar_item, FILE* rsp) {
   } 
   fprintf(rsp, "\n\t}");
 
-  if (bar_item->popup.num_items > 0) {
+  // The defaults item has no popup rows, but its popup properties are what
+  // `--query defaults` callers need to see (popup.stretch support, say).
+  if (bar_item->popup.num_items > 0 || bar_item == &g_bar_manager.default_item) {
     fprintf(rsp, ",\n\t\"popup\": {\n");
     popup_serialize(&bar_item->popup, "\t\t", rsp);
     fprintf(rsp, "\n\t}");

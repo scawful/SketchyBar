@@ -24,6 +24,9 @@ void background_init(struct background* background) {
 
   color_init(&background->color, 0x00000000);
   color_init(&background->border_color, 0x00000000);
+  color_init(&background->hover_color, 0x00000000);
+  color_init(&background->hover_border_color, 0x00000000);
+  background->hovered = false;
   shadow_init(&background->shadow);
   image_init(&background->image);
 }
@@ -73,6 +76,27 @@ static bool background_set_clip(struct background* background, float clip) {
 
 static bool background_set_border_color(struct background* background, uint32_t color) {
   return color_set_hex(&background->border_color, color);
+}
+
+static bool background_set_hover_color(struct background* background, uint32_t color) {
+  return color_set_hex(&background->hover_color, color);
+}
+
+static bool background_set_hover_border_color(struct background* background, uint32_t color) {
+  return color_set_hex(&background->hover_border_color, color);
+}
+
+bool background_has_hover(struct background* background) {
+  return background->hover_color.a > 0 || background->hover_border_color.a > 0;
+}
+
+// Returns true only when the change is visible, so callers redraw on demand.
+// Hover draws even when the idle background is off, so rows without an idle
+// pill still highlight.
+bool background_set_hovered(struct background* background, bool hovered) {
+  if (background->hovered == hovered) return false;
+  background->hovered = hovered;
+  return background_has_hover(background);
 }
 
 static bool background_set_border_width(struct background* background, uint32_t border_width) {
@@ -203,12 +227,29 @@ static void draw_rect(CGContextRef context, CGRect region, struct color* fill_co
 }
 
 void background_draw(struct background* background, CGContextRef context) {
-  if (!background->enabled) return;
+  bool hover = background->hovered && background_has_hover(background);
+  if (!background->enabled && !hover) return;
 
-  if ((background->border_color.a == 0 || background->border_width == 0)
-      && (background->color.a == 0)
-      && !background->shadow.enabled
-      && !background->image.enabled                                      ) {
+  // A disabled background draws only its hover colors, never its idle ones.
+  struct color* idle_fill = background->enabled
+                            ? &background->color
+                            : &g_transparent;
+  struct color* idle_stroke = background->enabled
+                              ? &background->border_color
+                              : &g_transparent;
+  struct color* fill = hover && background->hover_color.a > 0
+                       ? &background->hover_color
+                       : idle_fill;
+  struct color* stroke = hover && background->hover_border_color.a > 0
+                         ? &background->hover_border_color
+                         : idle_stroke;
+  bool shadow = background->enabled && background->shadow.enabled;
+  bool image = background->enabled && background->image.enabled;
+
+  if ((stroke->a == 0 || background->border_width == 0)
+      && (fill->a == 0)
+      && !shadow
+      && !image                                                          ) {
     // The background is enabled but has no content.
     return;
   }
@@ -216,7 +257,7 @@ void background_draw(struct background* background, CGContextRef context) {
   CGRect background_bounds = background->bounds;
   background_bounds.origin.x += background->x_offset;
   background_bounds.origin.y += background->y_offset;
-  if (background->shadow.enabled) {
+  if (shadow) {
     CGRect bounds = shadow_get_bounds(&background->shadow, background_bounds);
     draw_rect(context,
               bounds,
@@ -229,13 +270,13 @@ void background_draw(struct background* background, CGContextRef context) {
 
   draw_rect(context,
             background_bounds,
-            &background->color,
+            fill,
             background->corner_radius,
             background->corners,
             background->border_width,
-            &background->border_color);
+            stroke);
 
-  if (background->image.enabled)
+  if (image)
     image_draw(&background->image, context);
 
 }
@@ -260,6 +301,8 @@ void background_serialize(struct background* background, char* indent, FILE* rsp
   fprintf(rsp, "%s\"drawing\": \"%s\",\n"
                "%s\"color\": \"0x%x\",\n"
                "%s\"border_color\": \"0x%x\",\n"
+               "%s\"hover_color\": \"0x%x\",\n"
+               "%s\"hover_border_color\": \"0x%x\",\n"
                "%s\"border_width\": %u,\n"
                "%s\"height\": %u,\n"
                "%s\"corner_radius\": %u,\n"
@@ -272,6 +315,8 @@ void background_serialize(struct background* background, char* indent, FILE* rsp
                indent, format_bool(background->enabled),
                indent, background->color.hex,
                indent, background->border_color.hex,
+               indent, background->hover_color.hex,
+               indent, background->hover_border_color.hex,
                indent, background->border_width,
                indent, background->overrides_height ? (int)background->bounds.size.height : 0,
                indent, background->corner_radius,
@@ -358,6 +403,15 @@ bool background_parse_sub_domain(struct background* background, FILE* rsp, struc
                   background,
                   background->border_color.hex,
                   token_to_int(token)          );
+  }
+  else if (token_equals(property, PROPERTY_HOVER_COLOR)) {
+    struct token token = get_token(&message);
+    needs_refresh = background_set_hover_color(background, token_to_int(token));
+  }
+  else if (token_equals(property, PROPERTY_HOVER_BORDER_COLOR)) {
+    struct token token = get_token(&message);
+    needs_refresh = background_set_hover_border_color(background,
+                                                      token_to_int(token));
   }
   else if (token_equals(property, PROPERTY_PADDING_LEFT)) {
     struct token token = get_token(&message);

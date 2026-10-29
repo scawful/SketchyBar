@@ -9,7 +9,7 @@ DEST_DIR="$HOME/.local/libexec/sketchybar-barista"
 DEST="$DEST_DIR/sketchybar"
 PREV="$DEST.prev"
 SERVICE="gui/$UID/homebrew.mxcl.sketchybar"
-SETTLE="${SETTLE:-15}"
+SETTLE="${SETTLE:-60}"  # some crashes surface only after plugins send their first updates
 
 server_pid() { pgrep -f 'sketchybar --config' | head -1; }
 

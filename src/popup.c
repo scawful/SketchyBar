@@ -7,6 +7,7 @@
 void popup_init(struct popup* popup, struct bar_item* host) {
   popup->drawing = false;
   popup->horizontal = false;
+  popup->stretch = false;
   popup->mouse_over = false;
   popup->overrides_cell_size = false;
   popup->needs_ordering = false;
@@ -128,6 +129,27 @@ void popup_calculate_bounds(struct popup* popup, struct bar* bar) {
       && popup->background.image.enabled) {
     uint32_t image_width = image_get_size(&popup->background.image).width;
     width = image_width + 2*popup->background.border_width;
+  }
+
+  // A stretched vertical popup widens every row to the widest one, so row
+  // backgrounds and hover highlights line up and span the menu.
+  uint32_t row_width = 0;
+  for (int j = 0; j < popup->num_items; j++) {
+    struct bar_item* bar_item = popup->items[j];
+    bar_item->stretch_width = 0;
+    if (!popup->stretch || popup->horizontal) continue;
+    if (!bar_item->drawing || bar_item->type == BAR_COMPONENT_GROUP) continue;
+    uint32_t item_width = bar_item->background.padding_right
+                          + bar_item->background.padding_left
+                          + bar_item_get_length(bar_item, false);
+    if (item_width > row_width) row_width = item_width;
+  }
+  for (int j = 0; row_width > 0 && j < popup->num_items; j++) {
+    struct bar_item* bar_item = popup->items[j];
+    if (!bar_item->drawing || bar_item->type == BAR_COMPONENT_GROUP) continue;
+    uint32_t padding = bar_item->background.padding_right
+                       + bar_item->background.padding_left;
+    if (row_width > padding) bar_item->stretch_width = row_width - padding;
   }
 
   if (popup->horizontal) {
@@ -292,6 +314,7 @@ void popup_remove_item(struct popup* popup, struct bar_item* bar_item) {
     return;
   }
 
+  bar_item->stretch_width = 0;
   struct bar_item* tmp[popup->num_items - 1];
   int count = 0;
   for (int i = 0; i < popup->num_items; i++) {
@@ -335,6 +358,14 @@ void popup_clear_pointers(struct popup* popup) {
 bool popup_set_drawing(struct popup* popup, bool drawing) {
   if (popup->drawing == drawing) return false;
   if (!drawing && popup->window.id) window_move(&popup->window, g_nirvana);
+  if (!drawing) {
+    // Closed popups are kept, so a row hovered at close would reopen lit.
+    for (uint32_t i = 0; i < popup->num_items; i++) {
+      if (background_set_hovered(&popup->items[i]->background, false))
+        bar_item_needs_update(popup->items[i]);
+      popup->items[i]->mouse_over = false;
+    }
+  }
   if (drawing) popup->needs_ordering = true;
   popup->drawing = drawing;
   g_bar_manager.popup_visibility_changed = true;
@@ -436,8 +467,7 @@ uint32_t popup_prewarm(struct popup* popup, uint32_t budget) {
     }
 
     bool resized = window_apply_frame(window, false);
-    if (bar_item->update_mask & UPDATE_MOUSE_ENTERED
-        || bar_item->update_mask & UPDATE_MOUSE_EXITED) {
+    if (bar_item_tracks_mouse(bar_item)) {
       window_assign_mouse_tracking_area(window, window->frame);
     }
     bar_item_render(bar_item, window, !resized);
@@ -492,6 +522,7 @@ void popup_serialize(struct popup* popup, char* indent, FILE* rsp) {
 
   fprintf(rsp, "%s\"drawing\": \"%s\",\n"
                "%s\"horizontal\": \"%s\",\n"
+               "%s\"stretch\": \"%s\",\n"
                "%s\"height\": %d,\n"
                "%s\"blur_radius\": %u,\n"
                "%s\"y_offset\": %d,\n"
@@ -499,6 +530,7 @@ void popup_serialize(struct popup* popup, char* indent, FILE* rsp) {
                "%s\"background\": {\n",
                indent, format_bool(popup->drawing),
                indent, format_bool(popup->horizontal),
+               indent, format_bool(popup->stretch),
                indent, popup->overrides_cell_size ? popup->cell_size : -1,
                indent, popup->blur_radius,
                indent, popup->y_offset,
@@ -547,6 +579,10 @@ bool popup_parse_sub_domain(struct popup* popup, FILE* rsp, struct token propert
   } else if (token_equals(property, PROPERTY_HORIZONTAL)) {
     popup->horizontal = evaluate_boolean_state(get_token(&message),
                                                popup->horizontal   );
+    return true;
+  } else if (token_equals(property, PROPERTY_STRETCH)) {
+    popup->stretch = evaluate_boolean_state(get_token(&message),
+                                            popup->stretch      );
     return true;
   } else if (token_equals(property, PROPERTY_ALIGN)) {
     popup->align = get_token(&message).text[0];

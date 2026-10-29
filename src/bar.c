@@ -201,8 +201,7 @@ void bar_draw(struct bar* bar, bool forced) {
     }
     bar_item->needs_redraw_on_show = false;
 
-    if (bar_item->update_mask & UPDATE_MOUSE_ENTERED
-        || bar_item->update_mask & UPDATE_MOUSE_EXITED) {
+    if (bar_item_tracks_mouse(bar_item)) {
       window_assign_mouse_tracking_area(window, window->frame);
     }
 

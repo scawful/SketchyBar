@@ -195,6 +195,9 @@ static void event_mouse_entered(void* context) {
                                                           NULL          );
 
   bar_manager_handle_mouse_entered(&g_bar_manager, bar_item);
+  // Native hover changed a background; draw it now instead of waiting for
+  // the next unrelated refresh.
+  bar_manager_refresh(&g_bar_manager, false);
 }
 
 static void event_mouse_exited(void* context) {
@@ -250,6 +253,7 @@ static void event_mouse_exited(void* context) {
         }
       }
     }
+    bar_manager_refresh(&g_bar_manager, false);
     return;
   }
 
@@ -265,6 +269,7 @@ static void event_mouse_exited(void* context) {
     return;
   }
   if (bar_item) bar_manager_handle_mouse_exited(&g_bar_manager, bar_item);
+  bar_manager_refresh(&g_bar_manager, false);
 }
 
 #define SCROLL_TIMEOUT 150000000

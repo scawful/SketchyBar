@@ -61,6 +61,8 @@
 #define PROPERTY_BORDER_WIDTH                  "border_width"
 #define PROPERTY_CORNER_RADIUS                 "corner_radius"
 #define PROPERTY_CORNERS                       "corners"
+#define PROPERTY_HOVER_COLOR                   "hover_color"
+#define PROPERTY_HOVER_BORDER_COLOR            "hover_border_color"
 #define PROPERTY_FILL_COLOR                    "fill_color"
 #define PROPERTY_LINE_WIDTH                    "line_width"
 #define PROPERTY_BLUR_RADIUS                   "blur_radius"
@@ -120,6 +122,7 @@
 #define PROPERTY_NOTCH_OFFSET                  "notch_offset"
 #define PROPERTY_NOTCH_DISPLAY_HEIGHT          "notch_display_height"
 #define PROPERTY_HORIZONTAL                    "horizontal"
+#define PROPERTY_STRETCH                       "stretch"
 
 #define DOMAIN_SUBSCRIBE                       "--subscribe"
 #define COMMAND_SUBSCRIBE_FRONT_APP_SWITCHED   "front_app_switched"
