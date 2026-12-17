@@ -1,4 +1,4 @@
-CFLAGS   = -std=c99 -Wall -O3 -ffast-math -fvisibility=hidden -fno-common
+CFLAGS   = -std=c99 -Wall -O3 -ffast-math -fvisibility=hidden -fno-common -MMD -MP
 
 LIBS     = -framework Carbon \
 					 -framework AppKit \
@@ -16,18 +16,19 @@ ODIR     = bin
 SRC      = src
 
 _OBJ = alias.o background.o bar_item.o custom_events.o event.o graph.o \
-			 image.o mouse.o shadow.o font.o text.o message.o mouse.o bar.o color.o \
+			 image.o mouse.o shadow.o font.o text.o message.o bar.o color.o \
 			 window.o bar_manager.o display.o display_nsscreen.om group.o mach.o popup.o \
 			 animation.o workspace.om volume.o slider.o power.o wifi.om media.om \
 			 hotload.o app_windows.o layer.om surface.o context.o
 
 OBJ  = $(patsubst %, $(ODIR)/%, $(_OBJ))
+DEP  = $(patsubst %.o, %.d, $(patsubst %.om, %.d, $(OBJ)))
 
 .PHONY: all clean arm x86 profile leak universal
 
 all: clean universal
 
-leak: CFLAGS=-std=c99 -Wall -g
+leak: CFLAGS=-std=c99 -Wall -g -MMD -MP
 leak: clean arm64
 leak:
 	/usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" bin/tmp.entitlements
@@ -43,15 +44,15 @@ arm64: $(ODIR)/sketchybar
 universal:
 	$(MAKE) x86
 	mv $(ODIR)/sketchybar $(ODIR)/sketchybar_x86
-	rm -rf $(ODIR)/*.o*
+	rm -rf $(ODIR)/*.o* $(ODIR)/*.d
 	$(MAKE) arm64
 	mv $(ODIR)/sketchybar $(ODIR)/sketchybar_arm64
 	lipo -create -output $(ODIR)/sketchybar $(ODIR)/sketchybar_x86 $(ODIR)/sketchybar_arm64
 
-debug: CFLAGS=-std=c99 -Wall -g
+debug: CFLAGS=-std=c99 -Wall -g -MMD -MP
 debug: arm64
 
-asan: CFLAGS=-std=c99 -Wall -g -fsanitize=address -fsanitize=undefined -fno-omit-frame-pointer
+asan: CFLAGS=-std=c99 -Wall -g -MMD -MP -fsanitize=address -fsanitize=undefined -fno-omit-frame-pointer
 asan: clean arm64
 	./bin/sketchybar
 
@@ -66,6 +67,8 @@ $(ODIR)/%.om: $(SRC)/%.m $(SRC)/%.h | $(ODIR)
 
 $(ODIR):
 	mkdir $(ODIR)
+
+-include $(DEP)
 
 clean:
 	rm -rf $(ODIR)
