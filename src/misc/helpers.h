@@ -321,6 +321,10 @@ static inline uint32_t get_set_bit_position(uint32_t mask) {
 // Rounds only the `corners` asked for. Window contexts are y-up, so the
 // bottom corners sit at minY.
 static inline void path_add_rounded_rect(CGMutablePathRef path, CGRect rect, float radius, uint32_t corners) {
+  if (corners == 0 || radius <= 0.f) {
+    CGPathAddRect(path, NULL, rect);
+    return;
+  }
   if (corners == CORNERS_ALL) {
     CGPathAddRoundedRect(path, NULL, rect, radius, radius);
     return;
